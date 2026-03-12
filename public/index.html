@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Store Pricing Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['SF Pro Display', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+                        mono: ['SF Mono', 'ui-monospace', 'Cascadia Code', 'monospace'],
+                    },
+                    colors: {
+                        border: '#1e1e22',
+                        input: '#1e1e22',
+                        ring: '#d4d4d8',
+                        background: '#09090b',
+                        foreground: '#fafafa',
+                        card: { DEFAULT: '#0c0c0e', foreground: '#fafafa' },
+                        popover: { DEFAULT: '#111113', foreground: '#fafafa' },
+                        primary: { DEFAULT: '#fafafa', foreground: '#18181b' },
+                        muted: { DEFAULT: '#27272a', foreground: '#a1a1aa' },
+                        accent: { DEFAULT: '#27272a', foreground: '#fafafa' },
+                        destructive: { DEFAULT: '#ef4444', foreground: '#fafafa' },
+                    },
+                },
+            },
+        }
+    </script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-background text-foreground min-h-screen font-sans text-sm antialiased">
+
+    <!-- Setup Screen -->
+    <div id="setupScreen" class="screen">
+        <div class="max-w-md mx-auto px-6 pt-24 pb-10">
+            <div class="text-center mb-12">
+                <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-foreground text-background text-xl font-bold mb-5">$</div>
+                <h1 class="text-xl font-semibold tracking-tight mb-2">App Store Pricing Manager</h1>
+                <p class="text-muted-foreground text-sm">Connect your App Store Connect account to manage subscription pricing</p>
+            </div>
+
+            <form id="configForm">
+                <div class="mb-5">
+                    <label for="issuerId" class="block text-sm font-medium mb-1.5">Issuer ID</label>
+                    <input type="text" id="issuerId" required
+                        class="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono outline-none focus:border-ring transition-colors"
+                        placeholder="69a6de95-...">
+                    <p class="text-xs text-muted-foreground mt-1.5">App Store Connect &rarr; Users and Access &rarr; Integrations</p>
+                </div>
+                <div class="mb-5">
+                    <label for="keyId" class="block text-sm font-medium mb-1.5">Key ID</label>
+                    <input type="text" id="keyId" required
+                        class="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono outline-none focus:border-ring transition-colors"
+                        placeholder="2X9R4HXF34">
+                    <p class="text-xs text-muted-foreground mt-1.5">10-character identifier next to your API key</p>
+                </div>
+                <div class="mb-5">
+                    <label class="block text-sm font-medium mb-1.5">Private Key (.p8 file)</label>
+                    <div class="file-drop" id="fileDrop">
+                        <input type="file" id="p8File" accept=".p8" required>
+                        <div class="file-drop-label">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                            <span id="fileLabel">Drop .p8 file here or click to browse</span>
+                        </div>
+                    </div>
+                    <p class="text-xs text-muted-foreground mt-1.5">Your key stays local — sent only to your local server</p>
+                </div>
+                <div id="setupError" class="hidden error-box"></div>
+                <button type="submit" id="connectBtn" class="btn-primary w-full">
+                    Connect to App Store Connect
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="screen hidden">
+        <nav class="topbar">
+            <div class="flex items-center gap-2.5">
+                <div class="logo-sm">$</div>
+                <span class="text-sm font-semibold tracking-tight">Pricing Manager</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="connectedBadge" class="badge-green">Connected</span>
+                <button id="disconnectBtn" class="btn-ghost">Disconnect</button>
+            </div>
+        </nav>
+
+        <main class="max-w-4xl mx-auto px-5 py-8">
+            <div id="dashLoading" class="loading-state">
+                <div class="spinner"></div>
+                <p>Loading your apps...</p>
+            </div>
+
+            <div id="dashError" class="hidden loading-state">
+                <p class="text-destructive" id="dashErrorText"></p>
+                <button class="btn-primary text-xs" onclick="loadApps()">Retry</button>
+            </div>
+
+            <div id="appsSection" class="hidden">
+                <div class="flex items-baseline gap-2 mb-4">
+                    <h2 class="text-lg font-semibold tracking-tight">Your Apps</h2>
+                    <span id="appCount" class="text-muted-foreground text-sm"></span>
+                </div>
+                <div id="appsList" class="apps-grid"></div>
+            </div>
+
+            <div id="subsSection" class="hidden">
+                <button class="btn-ghost flex items-center gap-1 mb-4" id="backToApps">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 12L6 8l4-4"/></svg>
+                    Back to Apps
+                </button>
+                <div class="detail-header" id="appDetailHeader"></div>
+                <div id="subsLoading" class="loading-state">
+                    <div class="spinner"></div>
+                    <p>Loading subscription groups...</p>
+                </div>
+                <div id="subsContent" class="hidden">
+                    <div id="subsEmpty" class="hidden loading-state"><p>No subscription groups found.</p></div>
+                    <div id="subGroups"></div>
+                </div>
+            </div>
+
+            <!-- Price Modal -->
+            <div id="priceModal" class="hidden modal-overlay">
+                <div class="modal-backdrop" onclick="closePriceModal()"></div>
+                <div class="modal-box">
+                    <div class="modal-header">
+                        <h2 id="priceModalTitle" class="text-sm font-semibold">Change Price</h2>
+                        <button class="btn-icon" onclick="closePriceModal()">&times;</button>
+                    </div>
+                    <div id="priceModalBody" class="modal-body"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
